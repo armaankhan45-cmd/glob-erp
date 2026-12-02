@@ -253,7 +253,14 @@ router.post('/extract', auth, (req, res) => {
     const ok = /^(application\/pdf|image\/(jpeg|jpg|png|webp|bmp|tiff))$/i.test(req.file.mimetype);
     if (!ok) return res.status(415).json({ success: false, msg: 'Upload a PDF, JPG, PNG or WEBP file' });
     try {
-      const r = await extractFromFile(req.file.buffer, req.file.mimetype);
+      // Learn from this business's own past vehicles: known number prefixes and model names help fix look-alike characters
+      let hints = {};
+      try {
+        const rows = await getDb()('vehicle_papers').where({ organization_id: req.user.organization_id }).orderBy('id', 'desc').limit(300).select('chassis_no', 'engine_no', 'model');
+        const uniq = (a) => [...new Set(a.filter(Boolean))];
+        hints = { chassis: uniq(rows.map(r => String(r.chassis_no || '').toUpperCase())), engine: uniq(rows.map(r => String(r.engine_no || '').toUpperCase())), models: uniq(rows.map(r => String(r.model || '').toUpperCase().trim())) };
+      } catch { hints = {}; }
+      const r = await extractFromFile(req.file.buffer, req.file.mimetype, { hints });
       res.json({ success: true, ...r });
     } catch (e) {
       if (e.status) return res.status(e.status).json({ success: false, msg: e.message });

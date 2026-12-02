@@ -260,25 +260,46 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
   const [reading, setReading] = useState(false)
   const [readMsg, setReadMsg] = useState(null) // { tone: 'ok' | 'warn', text }
   const [drag, setDrag] = useState(false)
+  const [preview, setPreview] = useState('')
+  const [readInfo, setReadInfo] = useState(null) // { conf, candidates, method }
+
+  // Shrink big phone photos before upload (faster, and avoids the size limit)
+  const shrink = async (file) => {
+    if (!file.type.startsWith('image/') || (file.size < 1.2 * 1024 * 1024)) return file
+    try {
+      const bmp = await createImageBitmap(file)
+      const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height))
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92))
+      return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file
+    } catch { return file }
+  }
 
   // Upload an RC / invoice / challan (PDF or photo) → server reads chassis, engine, model → fills the boxes (still editable)
-  const readDoc = async (file) => {
-    if (!file) return
-    setReading(true); setReadMsg(null)
+  const readDoc = async (orig) => {
+    if (!orig) return
+    setReading(true); setReadMsg(null); setReadInfo(null)
+    if (preview) URL.revokeObjectURL(preview)
+    setPreview(orig.type.startsWith('image/') ? URL.createObjectURL(orig) : '')
     try {
+      const file = await shrink(orig)
       const fd = new FormData(); fd.append('file', file)
-      const r = (await api.post('/vehicle-papers/extract', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 90000 })).data
+      const r = (await api.post('/vehicle-papers/extract', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 })).data
       if (r.chassis_no) setChassis(r.chassis_no)
       if (r.engine_no) setEngine(r.engine_no)
       if (r.model) setModel(r.model)
+      setReadInfo({ conf: r.confidence || {}, candidates: r.candidates || [], method: r.method })
       const names = { chassis_no: 'chassis', engine_no: 'engine', model: 'model' }
       const miss = ['chassis_no', 'engine_no', 'model'].filter(k => !r[k]).map(k => names[k])
-      if (!r.found?.length) setReadMsg({ tone: 'warn', text: 'Could not find chassis / engine numbers in this file. Try a clearer photo, or type them below.' })
-      else setReadMsg({ tone: miss.length ? 'warn' : 'ok', text: `Filled ${r.found.map(k => names[k]).join(', ')}${miss.length ? ` · not found: ${miss.join(', ')} — please type ${miss.length > 1 ? 'them' : 'it'}` : ''}. Check every character before continuing.` })
+      if (!r.found?.length) setReadMsg({ tone: 'warn', text: 'Could not find chassis / engine numbers in this file. Try a clearer, straight-on photo with the numbers in focus, or type them below.' })
+      else setReadMsg({ tone: miss.length ? 'warn' : 'ok', text: `Filled ${r.found.map(k => names[k]).join(', ')}${miss.length ? ` · not found: ${miss.join(', ')} — please type ${miss.length > 1 ? 'them' : 'it'}` : ''}. Compare with the picture and fix any character that is wrong.` })
     } catch (e) {
-      setReadMsg({ tone: 'warn', text: e.response?.data?.msg || 'Could not read this file. Please type the details below.' })
+      const st = e.response?.status
+      setReadMsg({ tone: 'warn', text: e.response?.data?.msg || (st === 404 ? 'The server has not been updated with this feature yet (redeploy the backend on Render). You can type the details below.' : e.code === 'ECONNABORTED' ? 'Reading took too long — the server may be waking up. Try again in a minute, or type the details below.' : 'Could not read this file. Please type the details below.') })
     } finally { setReading(false) }
   }
+  const low = (k) => readInfo?.conf?.[k] !== undefined && readInfo.conf[k] < 0.75
 
   useEffect(() => { api.get('/customers').then(r => setCustomers(r.data.customers || [])).catch(() => {}) }, [])
 
@@ -404,19 +425,31 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
             </label>
           </div>
           {readMsg && <p role="status" className="text-xs" style={{ color: readMsg.tone === 'ok' ? 'var(--pos)' : 'var(--warn)' }}>{readMsg.text}</p>}
+          {preview && <a href={preview} target="_blank" rel="noreferrer" title="Open full size"><img src={preview} alt="Uploaded document" className="rounded-lg" style={{ maxHeight: 150, border: '1px solid var(--border)' }} /></a>}
+          {readInfo?.candidates?.length > 0 && (
+            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Other numbers seen on the paper (tap to use):
+              <div className="flex flex-wrap gap-2 mt-1">
+                {readInfo.candidates.map(c => (
+                  <span key={c} className="inline-flex items-center gap-1 rounded-full px-2 py-1" style={{ border: '1px solid var(--border)' }}>
+                    <code>{c}</code>
+                    <button type="button" className="underline" onClick={() => setChassis(c)}>chassis</button>
+                    <button type="button" className="underline" onClick={() => setEngine(c)}>engine</button>
+                  </span>))}
+              </div>
+            </div>)}
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>…or type the details yourself:</p>
           <div>
-            <label className={label} style={{ color: 'var(--text-muted)' }}>Chassis no.</label>
+            <label className={label} style={{ color: 'var(--text-muted)' }}>Chassis no.{low('chassis_no') && <span style={{ color: 'var(--warn)', textTransform: 'none', marginLeft: 6 }}>· please double-check</span>}</label>
             <input autoFocus value={chassis} onChange={e => setChassis(upper(e.target.value.replace(/\s/g, '')))} placeholder="MAT566136T1H24001"
               className="w-full px-4 py-2.5 rounded-xl text-sm font-mono tracking-wide" style={inputStyle} />
           </div>
           <div>
-            <label className={label} style={{ color: 'var(--text-muted)' }}>Engine no.</label>
+            <label className={label} style={{ color: 'var(--text-muted)' }}>Engine no.{low('engine_no') && <span style={{ color: 'var(--warn)', textTransform: 'none', marginLeft: 6 }}>· please double-check</span>}</label>
             <input value={engine} onChange={e => setEngine(upper(e.target.value.replace(/\s/g, '')))} placeholder="B6.7B62320D14162H64616434"
               className="w-full px-4 py-2.5 rounded-xl text-sm font-mono tracking-wide" style={inputStyle} />
           </div>
           <div>
-            <label className={label} style={{ color: 'var(--text-muted)' }}>Model no.</label>
+            <label className={label} style={{ color: 'var(--text-muted)' }}>Model no.{low('model') && <span style={{ color: 'var(--warn)', textTransform: 'none', marginLeft: 6 }}>· please double-check</span>}</label>
             <input value={model} onChange={e => setModel(upper(e.target.value))} placeholder="TATA SIGNA 4832 BSVI 10X2"
               onKeyDown={e => e.key === 'Enter' && canNext2 && setStep(3)}
               className="w-full px-4 py-2.5 rounded-xl text-sm" style={inputStyle} />

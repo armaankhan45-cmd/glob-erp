@@ -34,6 +34,35 @@ describe('parseVehicleText', () => {
   });
 });
 
+describe('number repair rules', () => {
+  const R = require('../src/services/vehicleDocReader');
+  test('Tata chassis numbers: MAT + six digits, last four digits', () => {
+    expect(R.fixVin('MATS66136T1H24001')).toBe('MAT566136T1H24001');
+    expect(R.fixVin('MA1TA2GHXK2B1234S')).toBe('MA1TA2GHXK2B12345');
+  });
+  test('drops one stray character when the 18-char reading becomes a valid number', () => {
+    expect(R.repairLength('MAL1TA2GHXK2B12345')).toBe('MA1TA2GHXK2B12345');
+  });
+  test('snaps to a known prefix from earlier vehicles only when characters look alike', () => {
+    expect(R.snapToKnown('MATS66136T1H24001', ['MAT566136'], 9)).toBe('MAT566136T1H24001');
+    expect(R.snapToKnown('MBX111111T1H24001', ['MAT566136'], 9)).toBe('MBX111111T1H24001');
+  });
+  test('tolerant label recognition', () => {
+    expect(R.labelKind('Chasis')).toBe('chassis');
+    expect(R.labelKind('Engme')).toBe('engine');
+    expect(R.labelKind('Mode!')).toBe('model');
+    expect(R.labelKind('Customer')).toBeNull();
+  });
+  test('header-row table in a PDF text layer', () => {
+    const r = R.parseVehicleText('S.No Description Chassis No Engine No Model\n1 Truck chassis MAT566136T1H24001 B67B62320D14162H64616434 TATA SIGNA 4832');
+    expect(r.chassis_no).toBe('MAT566136T1H24001'); expect(r.engine_no).toBe('B67B62320D14162H64616434');
+  });
+  test('Chassis / Engine on one line', () => {
+    const r = R.parseVehicleText('Chassis / Engine No: MAT566136T1H24001 / B67B62320D14162H64616434');
+    expect(r.chassis_no).toBe('MAT566136T1H24001'); expect(r.engine_no).toBe('B67B62320D14162H64616434');
+  });
+});
+
 describe('extractFromFile (OCR of a photo)', () => {
   test('reads chassis, engine and model from an image', async () => {
     const sharp = require('sharp');
