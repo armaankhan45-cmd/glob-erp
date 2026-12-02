@@ -10,9 +10,12 @@
     "migrate:rollback": "knex migrate:rollback",
     "seed": "knex seed:run",
     "migrate:make": "knex migrate:make",
-    "test": "jest"
+    "test": "jest",
+    "e2e:api": "node e2e/api-smoke.js",
+    "e2e:ui": "node e2e/ui-crawl.js && node e2e/ui-flows.js"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
@@ -26,7 +29,10 @@
     "multer": "^2.5.0",
     "node-fetch": "^2.7.0",
     "nodemailer": "^10.6.1",
+    "pdfjs-dist": "^3.11.174",
     "pg": "^8.12.0",
+    "sharp": "^0.35.6",
+    "tesseract.js": "^5.1.1",
     "winston": "^3.11.0"
   },
   "devDependencies": {

@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../api/client'
-import { Receipt, FileText, FileSpreadsheet, Truck, Plus, Search, Trash2, Printer, ArrowLeft, ArrowRight, Building2, CheckCircle2, Circle, Pencil, Check, Loader2, Sparkles } from 'lucide-react'
+import { PageHeader } from '../components/ui'
+import { Receipt, FileText, FileSpreadsheet, Truck, Plus, Search, Trash2, Printer, ArrowLeft, ArrowRight, Building2, CheckCircle2, Circle, Pencil, Check, Loader2, Sparkles, UploadCloud } from 'lucide-react'
 
 // ═══════════════════════════════════════════════════════════════
 // VEHICLE PAPERS — hub
@@ -15,7 +16,7 @@ export const PAPER_TYPES = {
     short: 'Margin Money',
     desc: '“WE ARE ACCOUNTING A SUM OF RS:- …” receipt format on letterhead',
     icon: Receipt,
-    accent: '#22d3ee',
+    accent: 'var(--info)',
   },
   form_22a: {
     key: 'form_22a',
@@ -23,7 +24,7 @@ export const PAPER_TYPES = {
     short: 'Form 22-A',
     desc: 'FORM22 (A) tanker body-builder certificate in your exact layout',
     icon: FileText,
-    accent: '#6ea8fe',
+    accent: 'var(--info)',
   },
   form_17: {
     key: 'form_17',
@@ -31,7 +32,7 @@ export const PAPER_TYPES = {
     short: 'Form 17',
     desc: 'Scanned Form 17 with Chassis No. & Engine No. printed below the image',
     icon: FileSpreadsheet,
-    accent: '#c084fc',
+    accent: 'var(--accent)',
   },
   vahan: {
     key: 'vahan',
@@ -39,7 +40,7 @@ export const PAPER_TYPES = {
     short: 'Vahan Paper',
     desc: 'Vahan receipt / paper scan with Chassis No. & Engine No. below the image',
     icon: Truck,
-    accent: '#34d399',
+    accent: 'var(--pos)',
   },
 }
 
@@ -129,7 +130,7 @@ export default function VehiclePapers() {
       <div className="space-y-5">
         <div className="flex items-center gap-3 flex-wrap">
           <button onClick={closeTransporter} className="p-2 rounded-xl hover:bg-white/5" style={{ color: 'var(--text-muted)' }} title="Back to all transporters"><ArrowLeft size={20} /></button>
-          <div className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+          <div className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-card)' }}>
             <Building2 size={20} style={{ color: 'var(--accent)' }} />
           </div>
           <div className="flex-1 min-w-0">
@@ -145,7 +146,7 @@ export default function VehiclePapers() {
             const Icon = t.icon
             const list = selected.papers.filter(p => p.type === t.key)
             return (
-              <div key={t.key} className="rounded-2xl overflow-hidden" style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+              <div key={t.key} className="rounded-2xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-card)' }}>
                 <div className="p-4 flex items-center gap-3" style={{ borderBottom: list.length ? '1px solid var(--border)' : 'none' }}>
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: `${t.accent}1a`, border: `1px solid ${t.accent}40` }}>
                     <Icon size={18} style={{ color: t.accent }} />
@@ -169,7 +170,7 @@ export default function VehiclePapers() {
                     </div>
                     {p.amount ? <div className="text-sm font-semibold text-white whitespace-nowrap">₹{fmtAmount(p.amount)}</div> : null}
                     <button onClick={(e) => { e.stopPropagation(); navigate(`/app/vehicle-papers/${p.id}?view=preview`) }} title="Open / Print" className="p-2 rounded-lg hover:bg-white/10" style={{ color: 'var(--accent)' }}><Printer size={15} /></button>
-                    <button onClick={(e) => { e.stopPropagation(); handleDelete(p.id) }} title="Delete" className="p-2 rounded-lg hover:bg-red-500/10" style={{ color: '#f87171' }}><Trash2 size={15} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); handleDelete(p.id) }} title="Delete" className="p-2 rounded-lg hover:bg-red-500/10" style={{ color: 'var(--neg)' }}><Trash2 size={15} /></button>
                   </div>
                 ))}
               </div>
@@ -183,14 +184,7 @@ export default function VehiclePapers() {
   // ════════════════ HUB VIEW — guided wizard + saved papers ════════════════
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white flex items-center gap-3">
-          <Truck size={24} style={{ color: 'var(--accent)' }} /> Vehicle Papers
-        </h1>
-        <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-          Enter the party and vehicle once, pick one or more papers — they fill themselves in, ready to download, print or share.
-        </p>
-      </div>
+      <PageHeader title="Vehicle Papers" subtitle="Enter the party and vehicle once, pick the papers — they fill themselves in, ready to download, print or share." />
 
       <PaperWizard groups={groups} papers={papers} onCreated={(list) => { if (list.length === 1) navigate(`/app/vehicle-papers/${list[0].id}?view=preview`); else load() }} onOpen={(id) => navigate(`/app/vehicle-papers/${id}?view=preview`)} />
 
@@ -207,13 +201,13 @@ export default function VehiclePapers() {
       {loading ? (
         <div className="p-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>Loading…</div>
       ) : visibleGroups.length === 0 ? (
-        <div className="p-10 text-center rounded-2xl" style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+        <div className="p-10 text-center rounded-2xl" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-card)' }}>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{papers.length === 0 ? 'Nothing saved yet — create your first paper above.' : 'No party matches your search.'}</p>
         </div>
       ) : (
         <div className="space-y-3">
           {visibleGroups.map(g => (
-            <div key={g.key} className="rounded-2xl overflow-hidden" style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+            <div key={g.key} className="rounded-2xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-card)' }}>
               <button onClick={() => openTransporter(g.name)} className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-white/5">
                 <Building2 size={18} style={{ color: 'var(--accent)' }} />
                 <span className="font-bold text-white flex-1 truncate">{g.name}</span>
@@ -233,7 +227,7 @@ export default function VehiclePapers() {
                     </div>
                     <button onClick={() => navigate(`/app/vehicle-papers/${p.id}?view=preview`)} title="Open · download · print · share" className="btn-secondary text-xs px-3 py-1.5 flex items-center gap-1"><Printer size={13} /> Open</button>
                     <button onClick={() => navigate(`/app/vehicle-papers/${p.id}`)} title="Edit" className="p-2 rounded-lg hover:bg-white/10" style={{ color: 'var(--accent)' }}><Pencil size={15} /></button>
-                    <button onClick={() => handleDelete(p.id)} title="Delete" className="p-2 rounded-lg hover:bg-red-500/10" style={{ color: '#f87171' }}><Trash2 size={15} /></button>
+                    <button onClick={() => handleDelete(p.id)} title="Delete" className="p-2 rounded-lg hover:bg-red-500/10" style={{ color: 'var(--neg)' }}><Trash2 size={15} /></button>
                   </div>
                 )
               })}
@@ -263,6 +257,28 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
   const [customers, setCustomers] = useState([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [reading, setReading] = useState(false)
+  const [readMsg, setReadMsg] = useState(null) // { tone: 'ok' | 'warn', text }
+  const [drag, setDrag] = useState(false)
+
+  // Upload an RC / invoice / challan (PDF or photo) → server reads chassis, engine, model → fills the boxes (still editable)
+  const readDoc = async (file) => {
+    if (!file) return
+    setReading(true); setReadMsg(null)
+    try {
+      const fd = new FormData(); fd.append('file', file)
+      const r = (await api.post('/vehicle-papers/extract', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 90000 })).data
+      if (r.chassis_no) setChassis(r.chassis_no)
+      if (r.engine_no) setEngine(r.engine_no)
+      if (r.model) setModel(r.model)
+      const names = { chassis_no: 'chassis', engine_no: 'engine', model: 'model' }
+      const miss = ['chassis_no', 'engine_no', 'model'].filter(k => !r[k]).map(k => names[k])
+      if (!r.found?.length) setReadMsg({ tone: 'warn', text: 'Could not find chassis / engine numbers in this file. Try a clearer photo, or type them below.' })
+      else setReadMsg({ tone: miss.length ? 'warn' : 'ok', text: `Filled ${r.found.map(k => names[k]).join(', ')}${miss.length ? ` · not found: ${miss.join(', ')} — please type ${miss.length > 1 ? 'them' : 'it'}` : ''}. Check every character before continuing.` })
+    } catch (e) {
+      setReadMsg({ tone: 'warn', text: e.response?.data?.msg || 'Could not read this file. Please type the details below.' })
+    } finally { setReading(false) }
+  }
 
   useEffect(() => { api.get('/customers').then(r => setCustomers(r.data.customers || [])).catch(() => {}) }, [])
 
@@ -322,7 +338,7 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
   const label = 'block text-xs font-semibold mb-1.5'
 
   return (
-    <div className="rounded-2xl p-5 md:p-6" style={{ background: 'var(--bg-glass)', border: '1px solid var(--border)' }}>
+    <div className="rounded-2xl p-5 md:p-6" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-card)' }}>
       {/* stepper */}
       <div className="flex items-center gap-2 mb-6">
         {steps.map(([n, name], i) => {
@@ -372,6 +388,23 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
               </div>
             </div>
           )}
+          <div onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+            onDrop={e => { e.preventDefault(); setDrag(false); readDoc(e.dataTransfer.files?.[0]) }}
+            className="rounded-xl p-4 text-center" style={{ border: `2px dashed ${drag ? 'var(--accent)' : 'var(--border-input)'}`, background: 'var(--bg-input)' }}>
+            <label className="cursor-pointer block">
+              <input type="file" accept="application/pdf,image/*" className="hidden" data-testid="doc-upload" disabled={reading}
+                onChange={e => { readDoc(e.target.files?.[0]); e.target.value = '' }} />
+              {reading
+                ? <span className="inline-flex items-center gap-2 text-sm" style={{ color: 'var(--text-secondary)' }}><Loader2 size={16} className="animate-spin" /> Reading document…</span>
+                : <span className="inline-flex flex-col items-center gap-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+                    <UploadCloud size={22} style={{ color: 'var(--accent)' }} />
+                    <b style={{ color: 'var(--text-bright)' }}>Upload RC / invoice to auto-fill</b>
+                    <span className="text-xs">PDF or photo — chassis, engine &amp; model are detected for you</span>
+                  </span>}
+            </label>
+          </div>
+          {readMsg && <p role="status" className="text-xs" style={{ color: readMsg.tone === 'ok' ? 'var(--pos)' : 'var(--warn)' }}>{readMsg.text}</p>}
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>…or type the details yourself:</p>
           <div>
             <label className={label} style={{ color: 'var(--text-muted)' }}>Chassis no.</label>
             <input autoFocus value={chassis} onChange={e => setChassis(upper(e.target.value.replace(/\s/g, '')))} placeholder="MAT566136T1H24001"
@@ -397,14 +430,14 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
 
       {step === 3 && created.length > 0 && (
         <div className="space-y-4">
-          <p className="text-sm font-semibold text-white flex items-center gap-2"><Check size={16} style={{ color: '#34d399' }} /> {created.length} papers created for {party}</p>
+          <p className="text-sm font-semibold text-white flex items-center gap-2"><Check size={16} style={{ color: 'var(--pos)' }} /> {created.length} papers created for {party}</p>
           <div className="grid sm:grid-cols-2 gap-2">
             {created.map(c => { const t = PAPER_TYPES[c.type]; const Icon = t.icon; return (
               <button key={c.id} onClick={() => onOpen(c.id)} className="flex items-center gap-3 p-3 rounded-xl text-left" style={{ background: 'var(--bg-input)', border: `1px solid ${t.accent}55` }}>
                 <Icon size={18} style={{ color: t.accent }} /><span className="flex-1 font-semibold text-white text-sm">{t.label}</span><span className="text-xs" style={{ color: 'var(--accent)' }}>Open · print · share →</span>
               </button>) })}
           </div>
-          {err && <p className="text-sm" style={{ color: '#f87171' }}>{err}</p>}
+          {err && <p className="text-sm" style={{ color: 'var(--neg)' }}>{err}</p>}
           <button onClick={reset} className="btn-secondary">Create more papers</button>
         </div>
       )}
@@ -460,7 +493,7 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
             </div>
           )}
 
-          {err && <p className="text-sm" style={{ color: '#f87171' }}>{err}</p>}
+          {err && <p className="text-sm" style={{ color: 'var(--neg)' }}>{err}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <button onClick={() => setStep(2)} className="btn-secondary flex items-center gap-2"><ArrowLeft size={16} /> Back</button>
             <button disabled={!types.length || busy} onClick={create} className="btn-primary btn-shine flex items-center gap-2 disabled:opacity-40">
