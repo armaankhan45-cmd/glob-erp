@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../api/client'
 import { PageHeader } from '../components/ui'
-import { Receipt, FileText, FileSpreadsheet, Truck, Plus, Search, Trash2, Printer, ArrowLeft, ArrowRight, Building2, CheckCircle2, Circle, Pencil, Check, Loader2, Sparkles } from 'lucide-react'
+import { Receipt, FileText, FileSpreadsheet, Truck, Plus, Search, Trash2, Printer, ArrowLeft, ArrowRight, Building2, CheckCircle2, Circle, Pencil, Check, Loader2, Sparkles, UploadCloud } from 'lucide-react'
 
 // ═══════════════════════════════════════════════════════════════
 // VEHICLE PAPERS — hub
@@ -257,6 +257,28 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
   const [customers, setCustomers] = useState([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [reading, setReading] = useState(false)
+  const [readMsg, setReadMsg] = useState(null) // { tone: 'ok' | 'warn', text }
+  const [drag, setDrag] = useState(false)
+
+  // Upload an RC / invoice / challan (PDF or photo) → server reads chassis, engine, model → fills the boxes (still editable)
+  const readDoc = async (file) => {
+    if (!file) return
+    setReading(true); setReadMsg(null)
+    try {
+      const fd = new FormData(); fd.append('file', file)
+      const r = (await api.post('/vehicle-papers/extract', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 90000 })).data
+      if (r.chassis_no) setChassis(r.chassis_no)
+      if (r.engine_no) setEngine(r.engine_no)
+      if (r.model) setModel(r.model)
+      const names = { chassis_no: 'chassis', engine_no: 'engine', model: 'model' }
+      const miss = ['chassis_no', 'engine_no', 'model'].filter(k => !r[k]).map(k => names[k])
+      if (!r.found?.length) setReadMsg({ tone: 'warn', text: 'Could not find chassis / engine numbers in this file. Try a clearer photo, or type them below.' })
+      else setReadMsg({ tone: miss.length ? 'warn' : 'ok', text: `Filled ${r.found.map(k => names[k]).join(', ')}${miss.length ? ` · not found: ${miss.join(', ')} — please type ${miss.length > 1 ? 'them' : 'it'}` : ''}. Check every character before continuing.` })
+    } catch (e) {
+      setReadMsg({ tone: 'warn', text: e.response?.data?.msg || 'Could not read this file. Please type the details below.' })
+    } finally { setReading(false) }
+  }
 
   useEffect(() => { api.get('/customers').then(r => setCustomers(r.data.customers || [])).catch(() => {}) }, [])
 
@@ -366,6 +388,23 @@ function PaperWizard({ groups, papers, onCreated, onOpen }) {
               </div>
             </div>
           )}
+          <div onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+            onDrop={e => { e.preventDefault(); setDrag(false); readDoc(e.dataTransfer.files?.[0]) }}
+            className="rounded-xl p-4 text-center" style={{ border: `2px dashed ${drag ? 'var(--accent)' : 'var(--border-input)'}`, background: 'var(--bg-input)' }}>
+            <label className="cursor-pointer block">
+              <input type="file" accept="application/pdf,image/*" className="hidden" data-testid="doc-upload" disabled={reading}
+                onChange={e => { readDoc(e.target.files?.[0]); e.target.value = '' }} />
+              {reading
+                ? <span className="inline-flex items-center gap-2 text-sm" style={{ color: 'var(--text-secondary)' }}><Loader2 size={16} className="animate-spin" /> Reading document…</span>
+                : <span className="inline-flex flex-col items-center gap-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+                    <UploadCloud size={22} style={{ color: 'var(--accent)' }} />
+                    <b style={{ color: 'var(--text-bright)' }}>Upload RC / invoice to auto-fill</b>
+                    <span className="text-xs">PDF or photo — chassis, engine &amp; model are detected for you</span>
+                  </span>}
+            </label>
+          </div>
+          {readMsg && <p role="status" className="text-xs" style={{ color: readMsg.tone === 'ok' ? 'var(--pos)' : 'var(--warn)' }}>{readMsg.text}</p>}
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>…or type the details yourself:</p>
           <div>
             <label className={label} style={{ color: 'var(--text-muted)' }}>Chassis no.</label>
             <input autoFocus value={chassis} onChange={e => setChassis(upper(e.target.value.replace(/\s/g, '')))} placeholder="MAT566136T1H24001"

@@ -3,6 +3,9 @@ const router = express.Router();
 const getDb = require('../config/db');
 const { auth } = require('../middleware/auth');
 const auditLog = require('../middleware/auditLog');
+const multer = require('multer');
+const { extractFromFile } = require('../services/vehicleDocReader');
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
 
 // ═══════════════════════════════════════════════════════════════
 // VEHICLE PAPERS MODULE
@@ -242,6 +245,24 @@ router.get('/', auth, async (req, res) => {
 });
 
 // ─── Single (with image) ───
+// Read chassis / engine / model from an uploaded document (PDF or photo). Nothing is stored.
+router.post('/extract', auth, (req, res) => {
+  upload.single('file')(req, res, async (err) => {
+    if (err) return res.status(400).json({ success: false, msg: err.code === 'LIMIT_FILE_SIZE' ? 'File is too large (max 10 MB)' : 'Upload failed' });
+    if (!req.file || !req.file.size) return res.status(400).json({ success: false, msg: 'Choose a file to read' });
+    const ok = /^(application\/pdf|image\/(jpeg|jpg|png|webp|bmp|tiff))$/i.test(req.file.mimetype);
+    if (!ok) return res.status(415).json({ success: false, msg: 'Upload a PDF, JPG, PNG or WEBP file' });
+    try {
+      const r = await extractFromFile(req.file.buffer, req.file.mimetype);
+      res.json({ success: true, ...r });
+    } catch (e) {
+      if (e.status) return res.status(e.status).json({ success: false, msg: e.message });
+      console.error('extract failed', e);
+      res.status(500).json({ success: false, msg: 'Could not read this file. Please enter the details manually.' });
+    }
+  });
+});
+
 router.get('/:id', auth, async (req, res) => {
   try {
     const db = getDb();

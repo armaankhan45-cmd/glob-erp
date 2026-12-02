@@ -12,7 +12,12 @@ const ok = (cond, label) => { if (!cond) fails.push(label); console.log((cond ? 
   const reg = await (await fetch(API + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orgName: 'Flow Works', gstin: '27ABCDE1234F1Z5', state: 'Maharashtra', state_code: '27', city: 'Pune', email, password: 'Test@12345', name: 'Flow Admin', phone: '9876543210' }) })).json();
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block' });
-  await ctx.route('**/api/**', async route => { const u = new URL(route.request().url()); if (u.origin === API) return route.continue(); try { route.fulfill({ response: await route.fetch({ url: API + u.pathname + u.search }) }) } catch { route.abort() } });
+  await ctx.route('**/api/**', async route => { const u = new URL(route.request().url()); if (u.origin === API) return route.continue();
+    if (u.pathname.endsWith('/vehicle-papers/extract')) { // multipart bodies don't survive Playwright's re-fetch, so forward the real file ourselves
+      const fd = new FormData(); fd.append('file', new Blob([require('fs').readFileSync(require('os').tmpdir() + '/e2e-rc.png')], { type: 'image/png' }), 'rc.png');
+      const r = await fetch(API + u.pathname, { method: 'POST', headers: { Authorization: route.request().headers()['authorization'] }, body: fd });
+      return route.fulfill({ status: r.status, contentType: 'application/json', body: await r.text() });
+    } try { route.fulfill({ response: await route.fetch({ url: API + u.pathname + u.search, postData: route.request().postDataBuffer() || undefined }) }) } catch { route.abort() } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   const page = await ctx.newPage();
   const crashes = []; page.on('pageerror', e => crashes.push(e.message));
@@ -90,6 +95,28 @@ const ok = (cond, label) => { if (!cond) fails.push(label); console.log((cond ? 
   ok(await page.getByText(/Restored \d+ records/).isVisible(), 'one-click restore reports success');
   await page.goto(WEB + '/app/invoices'); await page.waitForTimeout(2000);
   ok(await page.getByText('Ravi Transport').first().isVisible(), 'deleted invoice is back after restore');
+
+  // Vehicle papers: upload a document → chassis / engine / model are filled in; manual typing still works
+  {
+    const fs = require('fs'), sharp = require('sharp');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="400"><rect width="100%" height="100%" fill="white"/><g font-family="DejaVu Sans, Arial, sans-serif" font-size="30"><text x="40" y="70">Model: TATA SIGNA 4832 BSVI</text><text x="40" y="150">Chassis No: MAT566136T1H24001</text><text x="40" y="230">Engine No: B67B62320D14162H64616434</text></g></svg>`;
+    const file = require('os').tmpdir() + '/e2e-rc.png';
+    fs.writeFileSync(file, await sharp(Buffer.from(svg)).png().toBuffer());
+    await page.goto(WEB + '/app/vehicle-papers'); await page.waitForTimeout(2000);
+    await page.getByText(/New paper|Create papers|Start/i).first().click().catch(() => {});
+    await page.waitForTimeout(500);
+    await page.locator('input[list="vp-parties"]').fill('UPLOAD TEST PARTY');
+    await page.getByRole('button', { name: /next/i }).first().click();
+    await page.waitForTimeout(500);
+    await page.setInputFiles('[data-testid=doc-upload]', file);
+    await page.waitForFunction(() => document.querySelector('input[placeholder="MAT566136T1H24001"]')?.value, null, { timeout: 60000 }).catch(() => {});
+    ok(await page.inputValue('input[placeholder="MAT566136T1H24001"]') === 'MAT566136T1H24001', 'uploaded document fills the chassis number');
+    ok(await page.inputValue('input[placeholder="B6.7B62320D14162H64616434"]') === 'B67B62320D14162H64616434', 'uploaded document fills the engine number');
+    ok((await page.inputValue('input[placeholder="TATA SIGNA 4832 BSVI 10X2"]')).startsWith('TATA SIGNA'), 'uploaded document fills the model');
+    await page.fill('input[placeholder="MAT566136T1H24001"]', 'MANUALCHASSIS12345');
+    ok(await page.inputValue('input[placeholder="MAT566136T1H24001"]') === 'MANUALCHASSIS12345', 'detected values can still be edited by hand');
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/vehicle-upload.png` });
+  }
 
   for (const [path, name] of [['reports', 'reports'], ['gst', 'gst'], ['vehicle-papers', 'vehicle-papers'], ['settings', 'settings']]) {
     if (!process.env.SHOTS) break;
