@@ -1,0 +1,20 @@
+# Keeps the Render free backend awake (it sleeps after ~15 minutes without traffic).
+name: Keep backend awake
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # every 5 minutes (GitHub may delay runs by a few minutes)
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping API
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -m 60 -w "%{http_code}" https://glob-erp-api.onrender.com/api/ping || true)
+            echo "attempt $i -> $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 15
+          done
+          exit 0
